@@ -79,7 +79,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 <main>
   <section id="t-autour">
     <div class="bar">
-      <select id="rayon"><option value="10000">10 km</option><option value="25000" selected>25 km</option><option value="50000">50 km</option></select>
+      <select id="rayon"><option value="10000">10 km</option><option value="25000">25 km</option><option value="50000" selected>50 km</option></select>
       <select id="ftype"><option value="">Tous les types</option><option value="emmaus">Emmaüs</option><option value="ressourcerie">Ressourceries</option><option value="recyclerie">Recycleries</option><option value="friperie">Friperies / dépôts-ventes</option></select>
       <button class="btn ghost" id="chercher">Chercher autour</button>
     </div>
@@ -167,10 +167,12 @@ async function chercher(){
   const a=`(around:${R},${pos.lat},${pos.lon})`;
   const q=`[out:json][timeout:25];(nwr["shop"~"second_hand|charity"]${a};nwr["name"~"Emma[uü]s|[Rr]essourcerie|[Rr]ecyclerie|[Rr][ée]cup"]${a};nwr["amenity"="recycling"]["recycling_type"="centre"]["name"~"[Rr]essourcerie|[Rr]ecyclerie"]${a};);out center tags;`;
   const SERV=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-  const essai=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),signal:c.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}};
+  const essai=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),signal:c.signal});if(!r.ok)throw 0;const j=await r.json();if(!j.elements)throw 0;return j}finally{clearTimeout(t)}};
+  // d'abord, tout de suite : les lieux enregistrés dans le rayon
+  found=st.lieux.filter(l=>dist(pos,l)*1000<=R).map(l=>({...l,perso:true})).sort((x,y)=>dist(pos,x)-dist(pos,y));
+  box.textContent=`${found.length} lieu(x) enregistré(s) dans un rayon de ${R/1000} km. Recherche des autres en ligne…`;render();
   try{
-    let j=null;for(const [i,u] of SERV.entries()){box.textContent=`Recherche en cours… (serveur ${i+1}/${SERV.length})`;try{j=await essai(u);break}catch(e){}}
-    if(!j)throw new Error('occupé');
+    const j=await Promise.any(SERV.map(essai));
     const seen=new Set();
     found=j.elements.map(e=>{const t=e.tags||{};const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;
       const adr=[[t['addr:housenumber'],t['addr:street']].filter(Boolean).join(' '),[t['addr:postcode'],t['addr:city']].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -181,8 +183,7 @@ async function chercher(){
     found.sort((x,y)=>dist(pos,x)-dist(pos,y));
     box.textContent=found.length?`${found.length} lieux dans un rayon de ${R/1000} km.`:'Aucun lieu trouvé dans ce rayon. Essaie 50 km.';
   }catch(e){
-    found=st.lieux.filter(l=>dist(pos,l)*1000<=R).map(l=>({...l,perso:true})).sort((x,y)=>dist(pos,x)-dist(pos,y));
-    box.textContent=`Les serveurs de recherche OpenStreetMap sont saturés en ce moment. En attendant, voici tes lieux enregistrés dans ce rayon (${found.length}). Réessaie « Chercher autour » dans quelques minutes.`}
+    box.textContent=`${found.length} lieu(x) enregistré(s) dans un rayon de ${R/1000} km. La recherche en ligne (OpenStreetMap) ne répond pas pour l'instant : réessaie « Chercher autour » plus tard pour en trouver d'autres.`}
   render();
 }
 $('#chercher').onclick=chercher;$('#rayon').onchange=chercher;$('#ftype').onchange=render;
@@ -289,7 +290,7 @@ $('#import').onclick=()=>{
     save();render();$('#i-st').textContent=`C'est fait : ${n} nouveau(x) lieu(x), notes mises à jour.`}catch(e){$('#i-st').textContent='Code illisible : vérifie que tout a été copié.'}};$('#dlg').showModal()};
 
 $('#pos').textContent='Position : '+pos.label;
-render();
+chercher();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
