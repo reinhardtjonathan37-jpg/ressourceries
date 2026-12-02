@@ -166,10 +166,12 @@ async function chercher(){
   const R=+$('#rayon').value,box=$('#st-autour');box.textContent='Recherche en cours…';
   const a=`(around:${R},${pos.lat},${pos.lon})`;
   const q=`[out:json][timeout:25];(nwr["shop"~"second_hand|charity"]${a};nwr["name"~"Emma[uü]s|[Rr]essourcerie|[Rr]ecyclerie|[Rr][ée]cup"]${a};nwr["amenity"="recycling"]["recycling_type"="centre"]["name"~"[Rr]essourcerie|[Rr]ecyclerie"]${a};);out center tags;`;
+  const SERV=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+  const essai=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),signal:c.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}};
   try{
-    const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});
-    if(!r.ok)throw new Error(r.status);
-    const j=await r.json(),seen=new Set();
+    let j=null;for(const [i,u] of SERV.entries()){box.textContent=`Recherche en cours… (serveur ${i+1}/${SERV.length})`;try{j=await essai(u);break}catch(e){}}
+    if(!j)throw new Error('occupé');
+    const seen=new Set();
     found=j.elements.map(e=>{const t=e.tags||{};const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;
       const adr=[[t['addr:housenumber'],t['addr:street']].filter(Boolean).join(' '),[t['addr:postcode'],t['addr:city']].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       return {id:'osm-'+e.type+e.id,nom:t.name||'Boutique d\'occasion (sans nom)',type:classer(t),adresse:adr,lat,lon,horaires:t.opening_hours||'',tel:t.phone||t['contact:phone']||''}})
@@ -178,7 +180,9 @@ async function chercher(){
     st.lieux.forEach(l=>{if(dist(pos,l)*1000<=R&&!found.some(f=>dist(f,l)<0.15))found.push({...l,perso:true})});
     found.sort((x,y)=>dist(pos,x)-dist(pos,y));
     box.textContent=found.length?`${found.length} lieux dans un rayon de ${R/1000} km.`:'Aucun lieu trouvé dans ce rayon. Essaie 50 km.';
-  }catch(e){box.textContent='La recherche en ligne ne répond pas (réseau ou serveur occupé). Réessaie dans un instant.'}
+  }catch(e){
+    found=st.lieux.filter(l=>dist(pos,l)*1000<=R).map(l=>({...l,perso:true})).sort((x,y)=>dist(pos,x)-dist(pos,y));
+    box.textContent=`Les serveurs de recherche OpenStreetMap sont saturés en ce moment. En attendant, voici tes lieux enregistrés dans ce rayon (${found.length}). Réessaie « Chercher autour » dans quelques minutes.`}
   render();
 }
 $('#chercher').onclick=chercher;$('#rayon').onchange=chercher;$('#ftype').onchange=render;
